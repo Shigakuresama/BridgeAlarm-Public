@@ -36,6 +36,11 @@ internal fun AlarmDisplaySettings(a: MainActivity, device: DeviceStatus) {
                         "Your challenge opens full screen on the lock screen and while you’re using another app. Calls stay in front.",
                         "El reto se abre a pantalla completa con el teléfono bloqueado y mientras usas otra app. Las llamadas siguen en primer plano.",
                     )
+                AlarmDisplay.granted(a) ->
+                    tr(
+                        "Your challenge opens when the screen is locked. Android already allows Display over other apps: turn on Open over other apps below so it also opens full screen while you use another app.",
+                        "El reto se abre con la pantalla bloqueada. Android ya permite Mostrar sobre otras apps: activa Abrir sobre otras apps abajo para que también se abra a pantalla completa mientras usas otra app.",
+                    )
                 else ->
                     tr(
                         "Your challenge opens when the screen is locked. While you use another app, Android shows only an alert until you allow Display over other apps.",
