@@ -201,8 +201,7 @@ class Engine internal constructor(private val app: Context) {
                             a.active &&
                             a.clock.isNotEmpty()
                     ) {
-                        val at = a.nextLocal(now)
-                        save(a.rearmedAt(at))
+                        save(a.refreshedLocally(now))
                     } else if (a.state == State.ARMED) dao.put(a.copy(state = State.DETECTED))
                     else if (reset && a.state == State.RINGING) {
                         // Re-enter via an exact alarm, never start media playback directly at boot.
@@ -955,17 +954,24 @@ class Engine internal constructor(private val app: Context) {
                 if (a.daily) a.rearmedAt(a.nextLocal(maxOf(now, a.fire)))
                 else a.copy(state = State.DONE)
             dao.put(finished.copy(completedAt = if (a.soundTest) 0L else now))
-            // One check per alarm. A newer stop replaces a waiting one and its notification; a
-            // check that has already rung keeps going until its own challenge is cleared.
-            val previous = dao.get(awakeIdFor(a.id))
-            if (previous == null || previous.awakeConfirmable) {
-                dropAwakeCheck(a.id)
-                a.awakeFollowUp(now)?.let(::save)
-            }
         }
-        advancePlayback()
-        schedule()
-        if (app.unlocked()) app.groups().refresh()
+        // The stop is committed. The optional check must never keep the stopped alarm sounding.
+        afterStop(
+            followUp = {
+                // One check per alarm. A newer stop replaces a waiting one and its notification;
+                // a check that has already rung keeps going until its own challenge is cleared.
+                val previous = if (a.awakeRecheck) null else dao.get(awakeIdFor(a.id))
+                if (!a.awakeRecheck && (previous == null || previous.awakeConfirmable)) {
+                    dropAwakeCheck(a.id)
+                    a.awakeFollowUp(now)?.let(::save)
+                }
+            },
+            report = { Log.e("Alarmoment", "Still awake? not set: " + it.javaClass.simpleName) },
+        ) {
+            advancePlayback()
+            schedule()
+            if (app.unlocked()) app.groups().refresh()
+        }
     }
 
     private fun advancePlayback() {
