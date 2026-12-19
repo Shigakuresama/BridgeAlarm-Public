@@ -5,7 +5,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /** A plain map standing in for Android's preferences, with the same typed reads. */
-private class MemoryPrefs(val values: MutableMap<String, Any?> = mutableMapOf()) :
+internal class MemoryPrefs(val values: MutableMap<String, Any?> = mutableMapOf()) :
     SharedPreferences {
     var writes = 0
 

@@ -240,6 +240,7 @@ fun App(a: MainActivity) {
     var showRepeats by rememberSaveable { mutableStateOf(false) }
     var options by rememberHomeOptions(e.prefs, view)
     var eventsMoved by rememberEventsMovedNotice(e.prefs)
+    val firstWeek = remember { FirstWeek(e.prefs) }
     val home =
         remember(view, options, showRepeats, a.wallTime / 60_000L, BridgeLanguage.locale) {
             presentHome(view, options, showRepeats, a.wallTime, BridgeLanguage.locale)
@@ -547,6 +548,7 @@ fun App(a: MainActivity) {
                             eventsMoved = false
                             e.prefs.edit { putBoolean(EVENTS_MOVED, false) }
                         },
+                        firstWeek,
                     )
                 Destination.CALENDARS ->
                     calendars(

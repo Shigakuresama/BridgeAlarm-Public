@@ -1,5 +1,8 @@
 package app.bridgealarm
 
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -13,6 +16,11 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -21,7 +29,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Both species appear on every deal. Indexes identify the picture, not the card's position. */
 internal fun memoryDeck(): IntArray {
@@ -56,6 +68,12 @@ internal data class MemoryTurn(val found: Int = 0, val first: Int = -1, val seco
 
     fun conceal() = if (busy) MemoryTurn(found) else this
 }
+
+/** The two cards of the final pair as bits, so the saved state holds one Int. */
+internal fun pairMask(first: Int, second: Int) = (1 shl first) or (1 shl second)
+
+/** Without a recorded pair (never expected), every card joins the sparkle. */
+internal fun celebrates(finalPair: Int, card: Int) = finalPair == 0 || finalPair and (1 shl card) != 0
 
 private val turnSaver =
     listSaver<MemoryTurn, Int>(
@@ -92,12 +110,20 @@ internal fun MemoryGame(interact: () -> Unit, solved: () -> Unit) {
             containsIcons = true,
             containsText = true,
         ) ?: readingTime
+    // The final pair gets a short sparkle and nod. It never changes the rules, and with
+    // Android animations off it is skipped and the board closes after the usual pause.
+    val sparkle = remember { Animatable(0f) }
+    // Saved with the turn, so a rotation during the sparkle still celebrates only that pair.
+    var finalPair by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(turn) {
         if (turn.busy) {
             delay(timeout.coerceIn(readingTime, 10000L))
             turn = turn.conceal()
         } else if (turn.solved) {
-            delay(390)
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                launch { sparkle.animateTo(1f, tween(SPARKLE_MS, easing = LinearEasing)) }
+                delay(SPARKLE_MS.toLong())
+            } else delay(390)
             latestSolved()
         }
     }
@@ -148,6 +174,7 @@ internal fun MemoryGame(interact: () -> Unit, solved: () -> Unit) {
                     androidx.compose.animation.core.spring(dampingRatio = .52f, stiffness = 450f),
                     label = "Settle pair",
                 )
+            val celebrating = celebrates(finalPair, i)
             val name =
                 tr("Card ", "Carta ") +
                     (i + 1) +
@@ -161,6 +188,7 @@ internal fun MemoryGame(interact: () -> Unit, solved: () -> Unit) {
                         interact()
                         if (next.pairs > turn.pairs)
                             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                        if (next.solved) finalPair = pairMask(turn.first, i)
                         turn = next
                     }
                 },
@@ -172,11 +200,19 @@ internal fun MemoryGame(interact: () -> Unit, solved: () -> Unit) {
                             contentDescription = name
                             if (matched) stateDescription = state
                         }
+                        .drawWithContent {
+                            drawContent()
+                            if (celebrating) sparkles(sparkle.value)
+                        }
                         .graphicsLayer {
                             rotationY = if (degrees <= 90f) degrees else degrees - 180f
                             cameraDistance = 12f * density
-                            scaleX = scale
-                            scaleY = scale
+                            // A small nod: up and back while the sparkle plays.
+                            val nod =
+                                if (celebrating) 1f + .07f * sin(PI * sparkle.value).toFloat()
+                                else 1f
+                            scaleX = scale * nod
+                            scaleY = scale * nod
                         },
                 color =
                     if (!front) Ink
@@ -208,5 +244,26 @@ internal fun MemoryGame(interact: () -> Unit, solved: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Short enough that a live alarm still stops within 600 ms of the last match. */
+internal const val SPARKLE_MS = 520
+
+private val SparkleGold = Color(0xFFFFD66B)
+
+/** Six small four-point stars that drift out from the card and fade. */
+private fun DrawScope.sparkles(progress: Float) {
+    if (progress <= 0f || progress >= 1f) return
+    val grow = sin(PI * progress).toFloat()
+    val reach = size.minDimension * (.38f + .3f * progress)
+    for (k in 0 until 6) {
+        val angle = (k * 60.0 + 30.0) * PI / 180.0
+        val at = center + Offset((cos(angle) * reach).toFloat(), (sin(angle) * reach).toFloat())
+        val arm = size.minDimension * (if (k % 2 == 0) .08f else .055f) * grow
+        val width = arm * .42f
+        val color = SparkleGold.copy(alpha = grow)
+        drawLine(color, at - Offset(arm, 0f), at + Offset(arm, 0f), width, StrokeCap.Round)
+        drawLine(color, at - Offset(0f, arm), at + Offset(0f, arm), width, StrokeCap.Round)
     }
 }

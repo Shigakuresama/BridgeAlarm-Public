@@ -2,6 +2,7 @@ package app.bridgealarm
 
 import android.app.NotificationManager
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -26,7 +27,23 @@ open class ToolFlow : PhoneFlow() {
         if (ui.onAllNodes(matcher).fetchSemanticsNodes().isEmpty())
             ui.onNode(hasScrollToIndexAction()).performScrollToNode(matcher)
         ui.onNode(matcher).performScrollTo()
+        if (shown(matcher)) return
+        // A lazy list composes the item after the last visible one before it places it. That
+        // node already matches but sits off screen, and scrolling "to" it does not move the
+        // list, so a tap would land elsewhere. Bring each item to the top until one shows it.
+        val list = ui.onNode(hasScrollToIndexAction())
+        val items = list.fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.CollectionInfo) { null }
+        for (index in 0 until (items?.rowCount ?: 0)) {
+            list.performScrollToIndex(index)
+            if (ui.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()) continue
+            ui.onNode(matcher).performScrollTo()
+            if (shown(matcher)) return
+        }
+        ui.onNode(matcher).assertIsDisplayed()
     }
+
+    private fun shown(matcher: SemanticsMatcher) =
+        runCatching { ui.onNode(matcher).assertIsDisplayed() }.isSuccess
 
     /** Every former Tools page now has one home: Settings, or the Bubbles tab. */
     fun openTool(name: String) {

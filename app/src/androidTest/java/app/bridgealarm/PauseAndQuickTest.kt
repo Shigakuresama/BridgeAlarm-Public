@@ -79,7 +79,10 @@ class PauseAndQuickTest : ToolFlow() {
             ui.onAllNodes(icon).fetchSemanticsNodes().isNotEmpty() ||
                 runCatching { ui.onNode(hasScrollToIndexAction()).performScrollToNode(icon) }
                     .isSuccess
-        if (listed) ui.onNode(icon).performScrollTo().performClick()
+        if (listed) {
+            reveal(icon)
+            ui.onNode(icon).performClick()
+        }
         else {
             reveal(hasText("Edit"))
             tap("Edit")
@@ -185,7 +188,11 @@ class PauseAndQuickTest : ToolFlow() {
             reveal(hasText(awakeLabel))
             ui.onNode(hasText(awakeLabel) and isToggleable()).assertIsOn()
             tap("Cancel")
-            readyHome()
+            // Back on Alarms. Home keeps its scroll, so its header may be above the fold.
+            waitFor {
+                ui.onAllNodesWithText("Manual alarm").fetchSemanticsNodes().isEmpty() &&
+                    ui.onAllNodes(hasText("Alarms") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+            }
             // Stop it as the ringing screen would: one check is waiting, quietly, 5 minutes later.
             ring(rows().single { it.id == saved.id })
             val stopped = System.currentTimeMillis()

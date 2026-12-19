@@ -36,21 +36,24 @@ fun List<Alarm>.comingUp(): List<Alarm> = filter {
     .sortedWith(compareBy(Alarm::fire, Alarm::id))
 
 fun remainingText(at: Long, now: Long): String {
+    val span = remainingSpan(at, now)
+    return when {
+        span != null -> tr("In $span", "En $span")
+        at - now < 1L -> tr("Due now", "Ahora")
+        else -> tr("Under 1 min", "Menos de 1 min")
+    }
+}
+
+/** "7 h 20 min", the duration inside [remainingText]. Null under one minute. */
+internal fun remainingSpan(at: Long, now: Long): String? {
     val mins = ((at - now + 59_999L) / 60_000L).coerceAtLeast(0)
     val hours = mins / 60
     val days = hours / 24
     return when {
-        mins == 0L -> tr("Due now", "Ahora")
-        at - now < 60_000L -> tr("Under 1 min", "Menos de 1 min")
-        mins < 60 -> tr("In $mins min", "En $mins min")
-        hours < 24 -> {
-            val rest = if (mins % 60 == 0L) "" else " ${mins % 60} min"
-            tr("In $hours h$rest", "En $hours h$rest")
-        }
-        else -> {
-            val rest = if (hours % 24 == 0L) "" else " ${hours % 24} h"
-            tr("In $days d$rest", "En $days d$rest")
-        }
+        mins == 0L || at - now < 60_000L -> null
+        mins < 60 -> "$mins min"
+        hours < 24 -> if (mins % 60 == 0L) "$hours h" else "$hours h ${mins % 60} min"
+        else -> if (hours % 24 == 0L) "$days d" else "$days d ${hours % 24} h"
     }
 }
 

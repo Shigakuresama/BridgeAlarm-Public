@@ -35,9 +35,12 @@ internal val Alarm.awakeRecheck: Boolean
 
 internal fun awakeIdFor(alarmId: String) = AWAKE_PREFIX + alarmId
 
-/** The prompt is due before the row's start. A snoozed or delayed ring has no prompt left. */
+/**
+ * The prompt is due before the row's start. A snoozed or delayed ring has no prompt left, and a
+ * check that already rang goes straight back to ringing, even if the clock was moved back.
+ */
 internal val Alarm.awakePromptDue: Boolean
-    get() = awakeRecheck && snoozes == 0 && fire < start
+    get() = awakeRecheck && snoozes == 0 && !awakeRang && fire < start
 
 /**
  * The check to schedule when [this] alarm's challenge is cleared at [now], or null. Only personal
@@ -79,6 +82,19 @@ internal val Alarm.awakeRang: Boolean
 /** [this] row as it starts ringing. A check remembers that it rang, across restarts too. */
 internal fun Alarm.ringing(): Alarm =
     copy(state = State.RINGING, awakeCheck = awakeCheck || awakeRecheck)
+
+/**
+ * Runs the optional "Still awake?" step after a stop has been committed. If it fails, [report]
+ * hears about it and [cleanup] still runs, so the stopped alarm never starts sounding again.
+ */
+internal inline fun afterStop(followUp: () -> Unit, report: (Exception) -> Unit, cleanup: () -> Unit) {
+    try {
+        followUp()
+    } catch (e: Exception) {
+        report(e)
+    }
+    cleanup()
+}
 
 /** A ring cut short by a restart rings again through an exact alarm [RING_RECOVERY_MS] later. */
 internal const val RING_RECOVERY_MS = 4000L

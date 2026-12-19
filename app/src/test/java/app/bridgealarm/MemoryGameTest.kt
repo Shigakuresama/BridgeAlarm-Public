@@ -37,4 +37,18 @@ class MemoryGameTest {
         assertEquals(match, match.reveal(deck, 0))
         assertFalse(match.solved)
     }
+
+    @Test
+    fun onlyTheFinalPairSparklesAndItFitsTheSavedState() {
+        val deck = intArrayOf(0, 1, 6, 1, 6, 0)
+        val turn = MemoryTurn().reveal(deck, 1).reveal(deck, 3).reveal(deck, 2).reveal(deck, 4)
+        val first = turn.reveal(deck, 0)
+        val solved = first.reveal(deck, 5)
+        assertTrue(solved.solved)
+        // The board stores the pair as one Int, the kind of value Android keeps across a rotation.
+        val saved: Int = pairMask(first.first, 5)
+        assertEquals(listOf(0, 5), deck.indices.filter { celebrates(saved, it) })
+        // With no pair recorded, every card joins in rather than none.
+        assertEquals(deck.indices.toList(), deck.indices.filter { celebrates(0, it) })
+    }
 }

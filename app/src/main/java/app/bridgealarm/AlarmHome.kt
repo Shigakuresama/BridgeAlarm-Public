@@ -125,10 +125,17 @@ internal fun Hero(
     edit: (Alarm?) -> Unit,
     rehearse: (String) -> Unit,
     wide: Boolean = false,
+    mascot: ((Long) -> Mascot?)? = null,
 ) {
     var expand by rememberSaveable(next?.id) { mutableStateOf(false) }
     val hasActions = next != null && !next.shared && !next.soundTest
     val face: @Composable () -> Unit = {
+        // One "now" for both the countdown line and the greeting, so they always agree.
+        val now =
+            remember(next?.id, next?.fire, a.wallTime, homeClockOverride) {
+                homeClockOverride ?: System.currentTimeMillis()
+            }
+        val greeting = mascot?.invoke(now)
         Column(
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(30.dp))
@@ -143,6 +150,24 @@ internal fun Hero(
                 },
         ) {
             Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 20.dp, top = 21.dp)) {
+                // A one-line greeting inside the hero, not another card above the list.
+                if (greeting != null) {
+                    Row(
+                        Modifier.padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // Decorative: Illustration draws without semantics, the text is read.
+                        Illustration(greeting.mood.art, Modifier.size(40.dp))
+                        Text(
+                            greeting.text,
+                            Modifier.weight(1f),
+                            color = Color.White,
+                            style = type.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -202,8 +227,6 @@ internal fun Hero(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(4.dp))
-                    val now =
-                        remember(next.id, next.fire, a.wallTime) { System.currentTimeMillis() }
                     Text(
                         if (next.leadSeconds > 0 && next.snoozes == 0) next.leadSummary(a)
                         else

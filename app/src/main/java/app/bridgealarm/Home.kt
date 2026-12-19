@@ -67,6 +67,7 @@ internal fun LazyListScope.home(
     events: () -> Unit,
     eventsMoved: Boolean,
     dismissEventsMoved: () -> Unit,
+    firstWeek: FirstWeek,
 ) {
     val options = model.options
     val showRepeats = model.showRepeats
@@ -121,6 +122,19 @@ internal fun LazyListScope.home(
             Attention(a, schedule.attention, device) { details = true }
             if (details) PendingAlarms(a, schedule.attention, view, edit) { details = false }
         }
+    // Exact access, Do Not Disturb, volume and over-apps have their own prompts below.
+    val risk = if (next != null) device.ringRisk(linked = view.sources.isNotEmpty()) else null
+    // First-week check-in: near the top, but never above a "may not ring" warning.
+    val ringing = view.ringing.isNotEmpty()
+    val checkIn = firstWeek.checkIn
+    val ask = checkIn.ask(firstWeek.lastStop(), a.homeNow, ringing)
+    val followUp = if (ask == null) checkIn.followUp(ringing) else FollowUp.NONE
+    val firstWeekItem: LazyListScope.() -> Unit = {
+        if (ask != null) item(key = "check-in") { CheckInCard(a, ask, firstWeek, open) }
+        else if (followUp != FollowUp.NONE)
+            item(key = "check-in-follow-up") { FollowUpCard(a, followUp, firstWeek, open) }
+    }
+    if (risk == null) firstWeekItem()
     val fresh =
         view.sources.isEmpty() && schedule.empty && view.alarms.none { it.state == State.PAUSED }
     val test = view.alarms.firstOrNull { it.soundTest }
@@ -180,16 +194,23 @@ internal fun LazyListScope.home(
     item(key = "hero") {
         if (!model.featured && next != null)
             NextStrip(a, next, model.nextOutside) { update(options.clearFilter()) }
-        else if (wide && hasTools)
-            Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Box(Modifier.weight(1f)) { Hero(a, next, nextSource, openSource, edit, rehearse) }
-                Box(Modifier.weight(1f)) { tools() }
-            }
-        else Hero(a, next, nextSource, openSource, edit, rehearse, wide)
+        else {
+            // The hero passes its own clock, the same one behind its "In X" line.
+            val mascot = { now: Long -> mascotFor(view.alarms, next, now) }
+            if (wide && hasTools)
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        Hero(a, next, nextSource, openSource, edit, rehearse, mascot = mascot)
+                    }
+                    Box(Modifier.weight(1f)) { tools() }
+                }
+            else Hero(a, next, nextSource, openSource, edit, rehearse, wide, mascot)
+        }
     }
-    // Exact access, Do Not Disturb, volume and over-apps have their own prompts below.
-    val risk = if (next != null) device.ringRisk(linked = view.sources.isNotEmpty()) else null
-    if (risk != null) item(key = "ring-risk") { RingRiskBanner(a, risk, device) }
+    if (risk != null) {
+        item(key = "ring-risk") { RingRiskBanner(a, risk, device) }
+        firstWeekItem()
+    }
     if (next != null && (device.totalSilence || device.muted))
         item(key = "sound-warning") {
             if (device.totalSilence) QuietHours(a) else VolumeWarning(a, device)

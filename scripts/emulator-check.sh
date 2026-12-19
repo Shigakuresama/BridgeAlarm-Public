@@ -208,6 +208,10 @@ adb shell cmd locale set-app-locales "$app" --user 0 --locales es
 sleep 1
 run_cases DisplayTest spanishDarkAndLargeType
 screens es-home es-bubbles es-calendars es-groups es-settings es-welcome es-welcome-end es-over-apps es-summary
+# The first-week mascot line and check-in in Spanish at 200% on a 360 dp wide phone.
+adb shell wm size 945x2100
+run_cases FirstWeekTest mascotFollowsTheClockAndAlarmState
+screens mascot-evening-es mascot-morning-es check-in-es
 adb shell wm size reset
 adb shell settings put system font_scale 1.0
 adb shell cmd uimode night no
@@ -272,6 +276,9 @@ run_cases CategorySceneTest selectingAndRemovingACategoryChangesOnlyItsOwnScreen
 screens category-choices category-photo category-alarm
 run_cases FinishedAlarmTest aCompletedDailyAlarmStaysEditableAtItsNextTime aFinishedOneTimeAlarmCanBeEditedWithoutRearmingItOnCancel
 screens daily-again recent-reuse
+# Sets and restores Android's animator scale itself for the memory sparkle case.
+run_cases FirstWeekTest yesHidesTheCheckInForGoodAndSuggestsBubblesOnce somethingWentWrongOpensAlarmSetupAndOffersAnEmailOnReturn mascotFollowsTheClockAndAlarmState memoryPracticeFinishesWithAndWithoutAnimations
+screens check-in-en check-in-tip check-in-report mascot-evening-en mascot-morning-en
 run_cases PauseAndQuickTest pauseShowsTheDateAndResumeRestoresTheNextAlarm quickFifteenMinutesCreatesAOneTimeAlarm stillAwakeSwitchPersistsAndImUpCancelsTheCheck onlyThisAppsCurrentPromptOrAWaitingCheckCanBeConfirmed
 screens pause-until quick-reminders awake-switch awake-check
 run_cases FindAlarmTest findTodaysDailyAlarmEvenWhenSomethingElseRingsFirst

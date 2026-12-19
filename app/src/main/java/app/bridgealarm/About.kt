@@ -90,9 +90,13 @@ internal fun LazyListScope.aboutAlarmoment(a: MainActivity) {
     }
 }
 
+/** The public support address. First-week check-ins reuse it for an optional report. */
+internal val supportEmail
+    get() = BuildConfig.SUPPORT_EMAIL.ifBlank { "alarmomentapp@gmail.com" }
+
 @Composable
 private fun ContactAddress(a: MainActivity) {
-    val email = BuildConfig.SUPPORT_EMAIL.ifBlank { "alarmomentapp@gmail.com" }
+    val email = supportEmail
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {

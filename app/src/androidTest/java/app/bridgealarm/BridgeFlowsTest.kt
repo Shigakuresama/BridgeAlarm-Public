@@ -83,11 +83,33 @@ open class PhoneFlow {
     }
 
     protected fun awaitMainWindow(activity: MainActivity) {
-        ui.waitUntil("Alarmoment activity is visible and focused", 20000L) {
-            ui.runOnUiThread {
-                activity.hasWindowFocus() && activity.window.decorView.isShown
+        try {
+            ui.waitUntil("Alarmoment activity is visible and focused", 20000L) {
+                ui.runOnUiThread {
+                    activity.hasWindowFocus() && activity.window.decorView.isShown
+                }
             }
+        } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+            // Same limit as before. Name the window in front so a CI failure says what took focus.
+            throw AssertionError("${timeout.message}\n${focusedWindows()}", timeout)
         }
+    }
+
+    private fun focusedWindows(): String {
+        val dump =
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    InstrumentationRegistry.getInstrumentation()
+                        .uiAutomation
+                        .executeShellCommand("dumpsys window displays"),
+                )
+                .bufferedReader()
+                .use { it.readText() }
+        return dump.lineSequence()
+            .map { it.trim() }
+            .filter { it.startsWith("mCurrentFocus") || it.startsWith("mFocusedApp") }
+            .distinct()
+            .joinToString("\n")
+            .ifEmpty { "No focus line in dumpsys window" }
     }
 
     fun shot(name: String) {

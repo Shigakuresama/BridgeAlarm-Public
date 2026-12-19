@@ -82,13 +82,31 @@ internal fun datedOrNext(
 
 internal fun Alarm.expiredDate(now: Long) = scheduledDay != 0L && !daily && nextLocal(now) <= now
 
-fun Alarm.nextLocal(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long {
+/**
+ * The target a dated one-time alarm was saved for, when it is still its own date and clock here.
+ * Passed as notBefore, it keeps the second of two repeated times on the night clocks fall back.
+ * A past target changes nothing, and after a zone change the time is resolved afresh (zero).
+ */
+internal fun Alarm.savedTarget(zone: ZoneId = ZoneId.systemDefault()): Long {
+    if (daily || scheduledDay == 0L || clock.isBlank()) return 0L
+    val local = Instant.ofEpochMilli(start).atZone(zone)
+    val same =
+        local.toLocalDate().toEpochDay() == scheduledDay &&
+            local.toLocalTime() == LocalTime.parse(clock)
+    return if (same) start else 0L
+}
+
+/** After a time zone change: the next local time, keeping a dated one-off's saved occurrence. */
+internal fun Alarm.refreshedLocally(now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm =
+    rearmedAt(nextLocal(now, zone, savedTarget(zone)))
+
+fun Alarm.nextLocal(now: Long, zone: ZoneId = ZoneId.systemDefault(), notBefore: Long = 0L): Long {
     val mask = if (!daily) 0 else days.takeIf { it in 1..127 } ?: 127
     // Search by the target's local date, then subtract elapsed time. This also covers
     // daylight-saving changes and a Monday event with a Sunday-night alert.
     val candidate =
         if (mask > 0) nextRepeat(mask, clock, now + advanceMillis, pausedUntil, zone)
-        else datedOrNext(mask, clock, scheduledDay, now + advanceMillis, zone)
+        else datedOrNext(mask, clock, scheduledDay, now + advanceMillis, zone, notBefore)
     val target =
         if (daily && skippedDay != 0L && candidate.localDay(zone) == skippedDay)
             nextForDays(mask, clock, candidate, zone)
@@ -113,7 +131,7 @@ fun Alarm.skipOnce(now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm? {
 
 fun Alarm.resumed(now: Long, zone: ZoneId = ZoneId.systemDefault()): Alarm {
     check(manual && state == State.PAUSED)
-    return rearmedAt(nextLocal(now, zone)).copy(detected = now)
+    return rearmedAt(nextLocal(now, zone, savedTarget(zone))).copy(detected = now)
 }
 
 fun Alarm.pattern() =
